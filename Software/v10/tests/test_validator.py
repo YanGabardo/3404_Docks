@@ -1,12 +1,14 @@
 """Valida o fluxo do tablet sem rede, fechadura, câmera ou banco real."""
 
+import datetime
+import time
 import unittest
 import uuid
 from types import SimpleNamespace
 from unittest.mock import patch, Mock
 import test_resident as fixtures
 from backend import app as server
-from backend.models import db, SolicitacaoValidacao, RetiradaSessao, Encomenda
+from backend.models import db, Condominio, Gravacao, SolicitacaoValidacao, RetiradaSessao, Encomenda
 from backend.validador import recuperar_validacoes_interrompidas
 
 
@@ -36,6 +38,77 @@ class ValidatorTests(unittest.TestCase):
                 "X-Condominio-Id": str(cid or self.cid),
             },
         )
+
+    def hardware_state(self, cid=None):
+        """Consulta como síndico; cada painel vê apenas seu próprio condomínio."""
+        cid = cid or self.cid
+        db.session.get(Condominio, cid).primeiro_login = False
+        db.session.commit()
+        token = f"hardware-teste-{cid}"
+        server.dashboard_sessions[token] = {"condominio_id": cid}
+        try:
+            return self.client.get("/api/hardware/sync", headers={"X-Dashboard-Token": token})
+        finally:
+            server.dashboard_sessions.pop(token, None)
+
+    def test_dashboard_release_lasts_until_confirmation_not_electrical_pulse(self):
+        body = self.request_body()
+        with patch.object(server, "acionar_tuya", return_value=(True, None)), patch.object(
+            server, "iniciar_gravacao_retirada", return_value=None
+        ):
+            result = self.validate(body).json["data"]
+        db.session.add(Gravacao(
+            condominio_id=self.cid, retirada_id=result["retirada_id"], arquivo="video-simulado.avi",
+            inicio=server.agora_str(), expira_em=server.agora_str(), status="gravando",
+        ))
+        db.session.commit()
+        with patch.dict(server.hardware_trigger, {"timestamp": 0, "porta_destravada": False}):
+            state = self.hardware_state()
+            self.assertTrue(state.json["porta_destravada"])
+            self.assertGreater(state.json["segundos_restantes"], 0)
+            self.assertEqual(state.headers["Cache-Control"], "no-store")
+            self.assertFalse(self.hardware_state(self.other_cid).json["porta_destravada"])
+            # Um pulso QR recente também não pode manter o balão após a confirmação.
+            with patch.dict(server.hardware_trigger, {
+                "timestamp": time.time(), "porta_destravada": True,
+                "condominio_id": self.cid, "origem": "QR CODE",
+            }), patch.object(server, "parar_gravacao_retirada", return_value=True):
+                self.client.post(f"/api/v1/retiradas/{result['retirada_id']}/confirmar",
+                    json={"chave_confirmacao": result["chave_confirmacao"]})
+                self.assertFalse(self.hardware_state().json["porta_destravada"])
+                self.assertFalse(self.hardware_state().json["gravacao_ativa"])
+        self.assertEqual(self.client.get("/api/hardware/sync").status_code, 401)
+
+    def test_dashboard_release_expires_even_if_video_still_finalizing(self):
+        body = self.request_body()
+        with patch.object(server, "acionar_tuya", return_value=(True, None)), patch.object(
+            server, "iniciar_gravacao_retirada", return_value=None
+        ):
+            result = self.validate(body).json["data"]
+        sessao = db.session.get(RetiradaSessao, result["retirada_id"])
+        db.session.add(Gravacao(
+            condominio_id=self.cid, retirada_id=sessao.id, arquivo="video-simulado.avi",
+            inicio=sessao.inicio, expira_em=server.agora_str(), status="gravando",
+        ))
+        db.session.commit()
+        self.assertTrue(self.hardware_state().json["gravacao_ativa"])
+        limite = server.obter_configuracoes(self.cid)["gravacao_max_segundos"]
+        sessao.inicio = (datetime.datetime.now() - datetime.timedelta(seconds=limite + 1)).strftime("%Y-%m-%d %H:%M:%S")
+        db.session.commit()
+        state = self.hardware_state().json
+        self.assertFalse(state["porta_destravada"])
+        self.assertFalse(state["gravacao_ativa"])
+        self.assertEqual(state["segundos_restantes"], 0)
+
+    def test_manual_pulse_remains_short_and_scoped_to_condominium(self):
+        with patch.dict(server.hardware_trigger, {
+            "timestamp": time.time(), "porta_destravada": True,
+            "condominio_id": self.cid, "origem": "DASHBOARD MANUAL",
+        }):
+            self.assertTrue(self.hardware_state().json["porta_destravada"])
+            self.assertFalse(self.hardware_state(self.other_cid).json["porta_destravada"])
+            server.hardware_trigger["timestamp"] = 0
+            self.assertFalse(self.hardware_state().json["porta_destravada"])
 
     def test_retry_recovers_same_session_without_second_pulse(self):
         """A mesma solicitação deve ter uma só sessão e um só acionamento físico."""

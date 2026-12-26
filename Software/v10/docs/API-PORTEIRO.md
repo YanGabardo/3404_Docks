@@ -13,7 +13,7 @@ Prefixo `/api/v1`. Respostas JSON seguem `success`, `message`, `data`, `code`. A
 | GET /moradores/buscar | X-Porteiro-Token | q na query | resultado com id, nome, apartamento; apenas moradores ativos do condomínio |
 | POST /porteiro/preparar-ocr | X-Porteiro-Token | Nenhuma | 202: preparação assíncrona; não garante que o modelo já esteja pronto |
 | POST /ocr | X-Porteiro-Token | image em data URI | matched opcional, raw_text, rotation, elapsed_seconds |
-| POST /porteiro/reservar-prateleira | X-Porteiro-Token | morador_id, apartamento, tamanho | prateleira, validade_segundos |
+| POST /porteiro/reservar-prateleira | X-Porteiro-Token | morador_id, apartamento, tamanho; realocar e prateleira_anterior opcionais | prateleira, validade_segundos |
 | POST /porteiro/cancelar-reserva | X-Porteiro-Token | Nenhuma | Libera reserva da sessão |
 | POST /encomendas | X-Porteiro-Token | morador_id, apartamento, tamanho, foto_pacote, request_id opcional no legado | encomenda_id, prateleira, notificacao_tarefa_id |
 | GET /porteiro/cadastros/{request_id} | X-Porteiro-Token | UUID do envio | Recibo já confirmado, sem duplicação |
@@ -32,6 +32,8 @@ Erros principais: 400 para dados inválidos/foto ausente; 401 para sessão ou lo
 O chat usa o condomínio da sessão, sem aceitar um identificador de condomínio do aparelho. Um apartamento de outro condomínio nunca aparece na lista nem pode ser aberto. A conversa pertence ao apartamento e é compartilhada por seus moradores ativos. A consulta inicial devolve até 50 mensagens; `antes` pagina o histórico e `apos` busca até 100 novas, reduzindo tráfego durante a atualização automática. No Essential, sem aplicativo do morador, as rotas de chat retornam 403.
 
 Reservas e tokens permanecem em memória e se encerram ao reiniciar. Recibos e fila permanecem no banco. A aplicação atual deve continuar em um processo com threads; reservas em múltiplos processos exigem outro mecanismo de coordenação.
+
+No Smart, a reserva inicial pode compartilhar a posição de outra encomenda do mesmo morador e tamanho. Se o pacote não couber, envie `realocar: true` e `prateleira_anterior` com o local indicado. O servidor busca a próxima posição livre do mesmo tamanho, ignorando posições ocupadas, reservas de outros porteiros e locais recusados neste cadastro. A busca percorre o setor e retorna ao início quando necessário. Encomendas antigas permanecem onde estão. Sem alternativa, retorna 409 e mantém a reserva atual; uma reserva vencida também retorna 409. Repetir o mesmo pedido após perda de resposta recupera a posição escolhida sem avançar novamente.
 
 ## Plano Essential
 

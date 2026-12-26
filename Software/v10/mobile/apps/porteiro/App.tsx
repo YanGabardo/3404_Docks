@@ -162,6 +162,23 @@ export default function App() {
     // Libera espaço provisório ao voltar do fluxo de foto.
     if (session) await api(server, '/porteiro/cancelar-reserva', session, {})
   }
+  async function reserveStorage(realocar = false) {
+    if (!session || !draft.resident) return
+    // Reutiliza a reserva existente; trocar de posição nunca move os pacotes anteriores.
+    const result = await api<{ prateleira: string; validade_segundos: number }>(
+      server, '/porteiro/reservar-prateleira', session, {
+        morador_id: draft.resident.id,
+        apartamento: draft.resident.apartamento,
+        tamanho: draft.size,
+        ...(realocar ? { realocar: true, prateleira_anterior: draft.shelf } : {}),
+      },
+    )
+    setDraft((value) => ({ ...value, shelf: result.prateleira, photo: '', requestId: '' }))
+    setScreen('storage')
+    setMessage(
+      `Reserva válida por ${Math.ceil(result.validade_segundos / 60)} minutos. Se vencer, será necessário confirmar o local novamente.`,
+    )
+  }
   async function returnToForm() {
     // Dados preenchidos permanecem, mas foto e ID pertencem à tentativa cancelada.
     if (session?.plano !== 'essencial') await releaseReservation()
@@ -495,25 +512,7 @@ export default function App() {
         busy={action.busy}
         essencial={session.plano === 'essencial'}
         reserve={() =>
-          session.plano === 'essencial' ? setScreen('photo') : run('Reservando local…', async () => {
-            const result = await api<{
-              prateleira: string
-              validade_segundos: number
-            }>(server, '/porteiro/reservar-prateleira', session, {
-              morador_id: draft.resident!.id,
-              apartamento: draft.resident!.apartamento,
-              tamanho: draft.size,
-            })
-            setDraft((value) => ({
-              ...value,
-              shelf: result.prateleira,
-              photo: '',
-            }))
-            setScreen('storage')
-            setMessage(
-              `Reserva válida por ${Math.ceil(result.validade_segundos / 60)} minutos. Se vencer, será necessário confirmar o local novamente.`,
-            )
-          })
+          session.plano === 'essencial' ? setScreen('photo') : run('Reservando local…', reserveStorage)
         }
       />
     )
@@ -547,6 +546,11 @@ export default function App() {
             {draft.resident?.nome} · Apto {draft.resident?.apartamento}
           </Text>
           <Muted>Coloque o pacote neste local. Em seguida, fotografe-o já armazenado.</Muted>
+          <Button
+            title="Não cabe aqui · Outra prateleira"
+            secondary
+            onPress={() => run('Buscando outra prateleira…', () => reserveStorage(true))}
+          />
           <Button
             title="Já guardei · Fotografar"
             onPress={() => {

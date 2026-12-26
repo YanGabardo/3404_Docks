@@ -176,6 +176,77 @@ class PortariaTests(unittest.TestCase):
         self.assertEqual(self.save().status_code, 409)
         self.assertEqual(Encomenda.query.count(), 0)
 
+    def test_relocation_keeps_old_package_and_saves_new_package_at_new_shelf(self):
+        """O botão muda somente o pacote em cadastro, sem mover a encomenda antiga."""
+        original = self.reserve().json["data"]["prateleira"]
+        old_id = self.save().json["data"]["encomenda_id"]
+        self.assertEqual(self.reserve().json["data"]["prateleira"], original)
+        moved = self.reserve(realocar=True, prateleira_anterior=original)
+        self.assertEqual(moved.status_code, 200, moved.json)
+        new_shelf = moved.json["data"]["prateleira"]
+        self.assertNotEqual(original, new_shelf)
+        # A mesma solicitação recupera o resultado sem pular outra prateleira.
+        self.assertEqual(
+            self.reserve(realocar=True, prateleira_anterior=original).json["data"]["prateleira"],
+            new_shelf,
+        )
+        new_id = self.save(request_id=str(uuid.uuid4())).json["data"]["encomenda_id"]
+        self.assertEqual(db.session.get(Encomenda, old_id).prateleira, original)
+        self.assertEqual(db.session.get(Encomenda, new_id).prateleira, new_shelf)
+
+    def test_relocation_skips_occupied_and_other_porter_reservations(self):
+        original = self.reserve().json["data"]["prateleira"]
+        self.save()
+        db.session.add(Encomenda(
+            condominio_id=self.cid, morador_id=self.mid, tamanho="Pequeno",
+            prateleira="PA2", foto_pacote=self.data["foto_pacote"], data_chegada=server.agora_str(),
+        ))
+        db.session.commit()
+        token = self.client.post("/api/v1/porteiro/login", json={
+            "condominio_id": self.cid, "usuario": "porteiro1", "senha": "Teste123!",
+        }).json["data"]["token"]
+        other_headers = {"X-Porteiro-Token": token}
+        self.reserve(headers=other_headers)
+        other_shelf = self.reserve(
+            headers=other_headers, realocar=True, prateleira_anterior=original,
+        ).json["data"]["prateleira"]
+        self.assertEqual(other_shelf, "PA3")
+        self.reserve()
+        result = self.reserve(realocar=True, prateleira_anterior=original)
+        self.assertEqual(result.json["data"]["prateleira"], "PA4")
+
+    def test_relocation_wraps_sector_and_keeps_reservation_when_full(self):
+        configuracoes = server.obter_configuracoes(self.cid)
+        configuracoes["prateleiras_pequenas"] = 3
+        server.salvar_configuracoes(self.cid, configuracoes)
+        self.reserve()
+        # Simula uma posição anterior no fim do setor e a encomenda já cadastrada ali.
+        server.reservas_prateleira[self.token]["prateleira"] = "PA3"
+        self.save()
+        self.assertEqual(self.reserve().json["data"]["prateleira"], "PA3")
+        self.assertEqual(self.reserve(realocar=True, prateleira_anterior="PA3").json["data"]["prateleira"], "PA1")
+        self.assertEqual(self.reserve(realocar=True, prateleira_anterior="PA1").json["data"]["prateleira"], "PA2")
+        result = self.reserve(realocar=True, prateleira_anterior="PA2")
+        self.assertEqual(result.status_code, 409)
+        self.assertEqual(server.reservas_prateleira[self.token]["prateleira"], "PA2")
+
+    def test_relocation_requires_valid_current_reservation(self):
+        self.assertEqual(self.reserve(realocar="sim").status_code, 400)
+        self.assertEqual(self.reserve(realocar=True, prateleira_anterior="PA1").status_code, 409)
+        self.reserve()
+        self.assertEqual(self.reserve(realocar=True).status_code, 400)
+        self.assertEqual(self.reserve(realocar=True, prateleira_anterior="PA999").status_code, 400)
+        self.assertEqual(self.reserve(realocar=True, prateleira_anterior="PA1", tamanho="Médio").status_code, 409)
+        server.reservas_prateleira[self.token]["criada_em"] = datetime.datetime(2000, 1, 1)
+        self.assertEqual(self.reserve(realocar=True, prateleira_anterior="PA1").status_code, 409)
+
+    def test_legacy_web_can_relocate_using_same_route(self):
+        self.reserve()
+        result = self.client.post("/api/porteiro/reservar-prateleira", headers=self.headers,
+            json={**self.data, "realocar": True, "prateleira_anterior": "PA1"})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json["prateleira"], "PA2")
+
     def test_requires_photo_and_rejects_foreign_apartment(self):
         self.reserve()
         for photo in [

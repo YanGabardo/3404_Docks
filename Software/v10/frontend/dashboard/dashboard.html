@@ -1927,12 +1927,13 @@
       }
       async function syncHardware() {
         try {
-          const res = await fetch(`${API_URL}/api/hardware/sync`)
+          const res = await fetchDashboard('/api/hardware/sync')
+          if (!res.ok) return
           const state = await res.json()
 
           const doorUI = document.getElementById('hw-door-status')
           if (state.porta_destravada) {
-            doorUI.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-teal animate-pulse"></span> ACIONADA`
+            doorUI.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-teal animate-pulse"></span> LIBERADA'
             doorUI.className = 'flex items-center gap-1.5 text-xs font-bold text-teal-dark'
           } else {
             doorUI.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-brick"></span> BLOQUEADA'
@@ -2637,6 +2638,7 @@
         tickClock()
         if (planoDashboard === 'completo') {
           carregarPrateleiras()
+          syncHardware()
           document.getElementById('camera-img-home').src = `${API_URL}/api/camera_stream?token=${dashboardToken}&t=${Date.now()}`
           setInterval(carregarPrateleiras, 15000)
           setInterval(syncHardware, 2000)

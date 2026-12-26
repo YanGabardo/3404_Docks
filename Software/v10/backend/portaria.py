@@ -386,6 +386,9 @@ def registrar_rotas_portaria(
         tamanho = normalizar_tamanho(data.get("tamanho"))
         apartamento, erro_apartamento = validar_apartamento(data.get("apartamento"))
         morador_id = data.get("morador_id")
+        realocar = data.get("realocar", False)
+        if type(realocar) is not bool:
+            return jsonify({"error": "Informe uma opção de realocação válida."}), 400
         condominio_id = g.porteiro_session["condominio_id"]
         if morador_id is not None and (type(morador_id) is not int or morador_id < 1):
             return jsonify({"error": "Selecione um morador válido."}), 400
@@ -424,7 +427,31 @@ def registrar_rotas_portaria(
             status=STATUS_AGUARDANDO,
         ).first()
         _limpar_reservas_vencidas()
-        if existente:
+        reserva = reservas_prateleira.get(g.porteiro_token)
+        descartadas = []
+        repetida = False
+        if realocar:
+            # Só troca a reserva deste cadastro; encomendas antigas não são movidas.
+            if not reserva or any(
+                [
+                    reserva.get("condominio_id") != condominio_id,
+                    reserva.get("morador_id") != morador.id,
+                    reserva.get("tamanho") != tamanho,
+                ]
+            ):
+                return jsonify({"error": "A reserva expirou. Confirme os dados novamente."}), 409
+            anterior = data.get("prateleira_anterior")
+            if not isinstance(anterior, str) or anterior not in permitidas:
+                return jsonify({"error": "Informe a prateleira atualmente indicada."}), 400
+            if anterior != reserva["prateleira"]:
+                # Se a resposta se perdeu, repetir o mesmo pedido recupera o local já escolhido.
+                if anterior != reserva.get("realocada_de"):
+                    return jsonify({"error": "A indicação mudou. Consulte o local novamente."}), 409
+                repetida = True
+            descartadas = reserva.get("descartadas", []) + [anterior]
+        if repetida:
+            prateleira = reserva["prateleira"]
+        elif existente and not realocar:
             # Pacotes do mesmo morador e porte compartilham o local já ocupado.
             prateleira = existente.prateleira
         else:
@@ -441,17 +468,30 @@ def registrar_rotas_portaria(
                 for token, r in reservas_prateleira.items()
                 if token != g.porteiro_token and r.get("condominio_id") == condominio_id
             )
-            prateleira = next((p for p in permitidas if p not in ocupadas), None)
+            candidatas = permitidas
+            if realocar:
+                # Avança na ordem física, sem oferecer novamente os locais recusados.
+                indice = permitidas.index(reserva["prateleira"]) + 1
+                candidatas = permitidas[indice:] + permitidas[:indice]
+                ocupadas.update(descartadas)
+            prateleira = next((p for p in candidatas if p not in ocupadas), None)
             if not prateleira:
-                return jsonify({"error": f"Setor de pacotes ({tamanho}) lotado."}), 409
-        reservas_prateleira[g.porteiro_token] = {
-            "condominio_id": condominio_id,
-            "morador_id": morador.id,
-            "apartamento": apartamento,
-            "tamanho": tamanho,
-            "prateleira": prateleira,
-            "criada_em": datetime.datetime.now(),
-        }
+                mensagem = (
+                    f"Não há outra prateleira livre para pacotes ({tamanho}). A indicação atual foi mantida."
+                    if realocar else f"Setor de pacotes ({tamanho}) lotado."
+                )
+                return jsonify({"error": mensagem}), 409
+        if not repetida:
+            reservas_prateleira[g.porteiro_token] = {
+                "condominio_id": condominio_id,
+                "morador_id": morador.id,
+                "apartamento": apartamento,
+                "tamanho": tamanho,
+                "prateleira": prateleira,
+                "criada_em": datetime.datetime.now(),
+                "descartadas": descartadas,
+                "realocada_de": data.get("prateleira_anterior") if realocar else None,
+            }
         validade = (
             int(obter_configuracoes(condominio_id)["reserva_prateleira_minutos"]) * 60
         )

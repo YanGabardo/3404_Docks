@@ -2361,32 +2361,57 @@ def atualizar_contato_admin(contato_id):
 
 
 @app.route("/api/hardware/sync", methods=["GET"])
+@dashboard_auth_required
 def hardware_sync():
-    """Expõe estado recente dos dispositivos para diagnóstico no painel."""
+    """Mostra a liberação do fluxo de retirada, não apenas o pulso da fechadura."""
+    condominio_id = g.dashboard_session["condominio_id"]
+    configuracoes = obter_configuracoes(condominio_id, criar=False)
+    limite = int(configuracoes["gravacao_max_segundos"])
+    agora = datetime.datetime.now()
+    retiradas_ativas = []
+    restante_retirada = 0
+    for sessao in RetiradaSessao.query.filter_by(
+        condominio_id=condominio_id, status=STATUS_EM_ANDAMENTO
+    ).all():
+        try:
+            inicio = datetime.datetime.strptime(sessao.inicio, "%Y-%m-%d %H:%M:%S")
+        except (ValueError, TypeError):
+            continue
+        restante = limite - (agora - inicio).total_seconds()
+        if restante > 0:
+            retiradas_ativas.append(sessao.id)
+            restante_retirada = max(restante_retirada, restante)
+    # A confirmação tira a sessão da lista imediatamente, mesmo com o vídeo ainda fechando.
     elapsed = time.time() - hardware_trigger["timestamp"]
-    configuracoes = obter_configuracoes(
-        hardware_trigger.get("condominio_id"), criar=False
-    )
     pulso = float(configuracoes["tuya_pulse_seconds"])
-    porta_ativa = elapsed < max(pulso + 1, 2)
-    if not porta_ativa:
-        hardware_trigger["porta_destravada"] = False
-    gravacao_ativa = (
-        Gravacao.query.filter(
-            Gravacao.status.in_([STATUS_INICIANDO, STATUS_GRAVANDO])
-        ).count()
-        > 0
+    pulso_manual = (
+        hardware_trigger.get("condominio_id") == condominio_id
+        and hardware_trigger["origem"] == "DASHBOARD MANUAL"
+        and hardware_trigger["porta_destravada"]
+        and elapsed < pulso
     )
-    return jsonify(
+    gravacao_ativa = bool(retiradas_ativas) and (
+        Gravacao.query.filter(
+            Gravacao.condominio_id == condominio_id,
+            Gravacao.retirada_id.in_(retiradas_ativas),
+            Gravacao.status.in_([STATUS_INICIANDO, STATUS_GRAVANDO]),
+        ).first() is not None
+    )
+    response = jsonify(
         {
-            "porta_destravada": bool(
-                porta_ativa and hardware_trigger["porta_destravada"]
+            "porta_destravada": bool(retiradas_ativas or pulso_manual),
+            "origem": (
+                "QR CODE" if retiradas_ativas
+                else "DASHBOARD MANUAL" if pulso_manual else None
             ),
-            "origem": hardware_trigger["origem"],
             "gravacao_ativa": gravacao_ativa,
-            "segundos_restantes": max(0, int(pulso - elapsed)) if porta_ativa else 0,
+            "segundos_restantes": max(0, int(max(
+                restante_retirada, pulso - elapsed if pulso_manual else 0
+            ))),
         }
     )
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.route("/api/dashboard/hardware/tuya/acionar", methods=["POST"])

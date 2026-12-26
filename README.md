@@ -73,12 +73,12 @@ O **Docks** conecta essas etapas. A portaria registra a chegada, o morador receb
 <summary><strong>Smart — uma encomenda chega para o apartamento 3404</strong></summary>
 
 1. **Identificar.** O porteiro fotografa a etiqueta. O OCR sugere o destinatário, e o porteiro confere os dados.
-2. **Guardar.** Após informar o tamanho, o sistema indica uma posição disponível. O porteiro armazena a encomenda e fotografa o pacote no local.
+2. **Guardar.** Após informar o tamanho, o porteiro recebe uma indicação de prateleira. Se o pacote não couber, pode escolher **Não cabe aqui · Outra prateleira** no app ou no portal web. O servidor busca outra posição livre do mesmo tamanho e mantém a reserva atual se não houver alternativa. As encomendas já guardadas permanecem nas posições registradas. Depois de guardar o pacote, o porteiro fotografa a encomenda no local.
 3. **Avisar.** O registro fica no servidor e a notificação segue para o WhatsApp. O morador consulta a encomenda no aplicativo.
-4. **Autorizar.** O morador gera um _QR Code_. O validador verifica o condomínio e a validade, consome o código e aciona a fechadura.
+4. **Autorizar.** O morador gera um _QR Code_ e o validador envia o código ao servidor. O servidor confere o condomínio e a validade, registra o código como usado e solicita o acionamento da fechadura.
 5. **Confirmar.** O morador retira a encomenda e confirma no validador. A administração consulta o comprovante e a gravação associada.
 
-A confirmação é uma ação no validador; o projeto não utiliza um sensor para provar que o pacote foi fisicamente removido.
+No painel do condomínio, o indicador **Liberada** acompanha a sessão iniciada pelo _QR Code_ até a confirmação no validador ou o fim do prazo. Quando a fechadura é acionada pelo botão do painel, a indicação dura apenas o pulso do relé. O indicador representa o estado registrado pelo sistema. O protótipo não possui sensores para confirmar a abertura da porta ou a remoção do pacote.
 
 </details>
 
@@ -327,13 +327,13 @@ No primeiro acesso do morador **Smart**, use as credenciais recebidas pelo Whats
 
 Antes de começar, deixe o condomínio, os moradores e o porteiro cadastrados. Confira o plano, a ponte WhatsApp pronta, o endereço do PC nos apps e, no Smart, a câmera e a fechadura.
 
-| Etapa                         | Essential                                                    | Smart                                                                   |
-| ----------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| **1 · Receber**               | Registre destinatário e foto.                                | Leia a etiqueta, confira os dados, informe tamanho, guarde e fotografe. |
-| **2 · Avisar**                | Confira o aviso no WhatsApp e o código, se ativado.          | Confira o aviso e a encomenda no App do Morador.                        |
-| **3 · Retirar**               | Registre o recebedor, confira o código e confirme a entrega. | Gere o _QR Code_, leia no validador e confirme a retirada.              |
-| **4 · Conferir**              | Consulte o comprovante e os logs.                            | Consulte comprovante, logs e reprodução integral do vídeo.              |
-| **5 · Evidenciar o controle** | Teste código incorreto e a autorização de exceção.           | Tente reutilizar o código e validá-lo em outro condomínio.              |
+| Etapa                         | Essential                                                    | Smart                                                                                                                          |
+| ----------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| **1 · Receber**               | Registre destinatário e foto.                                | Leia a etiqueta, confira os dados, informe o tamanho e, se precisar, peça outra prateleira antes de guardar e fotografar.      |
+| **2 · Avisar**                | Confira o aviso no WhatsApp e o código, se ativado.          | Confira o aviso e a encomenda no App do Morador.                                                                               |
+| **3 · Retirar**               | Registre o recebedor, confira o código e confirme a entrega. | Gere e leia o _QR Code_ no validador. Confira a indicação **Liberada** no painel e confirme a retirada para encerrar a sessão. |
+| **4 · Conferir**              | Consulte o comprovante e os logs.                            | Consulte comprovante, logs e reprodução integral do vídeo.                                                                     |
+| **5 · Evidenciar o controle** | Teste código incorreto e a autorização de exceção.           | Tente reutilizar o código e validá-lo em outro condomínio.                                                                     |
 
 Para testar a operação sem internet, desligue **somente o acesso externo**, mantendo PC, roteador, aplicativos e equipamentos comunicáveis. Depois, restaure a internet e confira os envios pendentes.
 

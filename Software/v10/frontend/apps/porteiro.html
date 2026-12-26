@@ -748,6 +748,12 @@
         <p class="text-sm text-muted mt-5 max-w-xs">
           Coloque o pacote fisicamente nesta posição. Em seguida, fotografe-o já armazenado.
         </p>
+        <button
+          onclick="goToPhotoStep(true)"
+          class="w-full max-w-sm mt-5 border border-line text-ink font-bold py-3 rounded-2xl"
+        >
+          Não cabe aqui · Outra prateleira
+        </button>
         <div class="w-full max-w-sm flex gap-3 mt-7">
           <button
             onclick="showView('view-form')"
@@ -1366,7 +1372,7 @@
       }
 
       // Reserva o local antes da fotografia da encomenda já guardada.
-      async function goToPhotoStep() {
+      async function goToPhotoStep(realocar = false) {
         if (window.DocksValidation && !window.DocksValidation.validate(document.getElementById('view-form'))) return
         const nome = document.getElementById('input-nome').value
         const apt = document.getElementById('input-apt').value
@@ -1378,21 +1384,26 @@
           return
         }
         showView('view-loading')
-        document.getElementById('loading-text').innerText = 'Reservando prateleira…'
+        document.getElementById('loading-text').innerText = realocar ? 'Buscando outra prateleira…' : 'Reservando prateleira…'
         try {
           const res = await fetch(`${API_URL}/api/porteiro/reservar-prateleira`, {
             method: 'POST',
             headers: authHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ morador_id: selectedResidentId, apartamento: apt, tamanho: selectedSize }),
+            body: JSON.stringify({
+              morador_id: selectedResidentId, apartamento: apt, tamanho: selectedSize,
+              // Troca apenas o local do pacote atual, sem deslocar os já cadastrados.
+              ...(realocar ? { realocar: true, prateleira_anterior: prateleiraReservada } : {}),
+            }),
           })
           const data = await res.json()
           if (!res.ok) throw new Error(data.error || 'Não foi possível reservar a prateleira.')
           prateleiraReservada = data.prateleira
+          photoBase64 = ''
           document.getElementById('reserved-shelf').innerText = data.prateleira
           showView('view-storage')
         } catch (e) {
           toast(e.message, 'error')
-          showView('view-form')
+          showView(realocar ? 'view-storage' : 'view-form')
         }
       }
       let debounceTimer
