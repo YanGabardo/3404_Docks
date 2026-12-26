@@ -11,7 +11,6 @@
   <img src="https://img.shields.io/badge/Software-v10-0085FF?style=flat-square&amp;labelColor=001135" alt="Software v10">
   <img src="https://img.shields.io/badge/Planos-Essential_%2B_Smart-0085FF?style=flat-square&amp;labelColor=001135" alt="Planos Essential e Smart">
   <img src="https://img.shields.io/badge/Mobile-React_Native_%2B_Expo-0085FF?style=flat-square&amp;labelColor=001135" alt="Aplicativos React Native e Expo">
-  <img src="https://img.shields.io/badge/Licen%C3%A7a-Propriet%C3%A1ria-0085FF?style=flat-square&amp;labelColor=001135" alt="Licença proprietária">
 </p>
 
 <p align="center">

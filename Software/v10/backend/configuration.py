@@ -105,7 +105,7 @@ CAMPOS_CONFIGURACAO = {
         "grupo": "Câmera",
         "rotulo": "URL RTSP / IP da câmera",
         "tipo": "rtsp",
-        "valor": "rtsp://admin:admin@10.43.83.70:554/cam/realmonitor?channel=1&subtype=1",
+        "valor": "", # Inserir
         "max": 500,
         "secreto": True,
     },
@@ -153,7 +153,7 @@ CAMPOS_CONFIGURACAO = {
         "grupo": "Fechadura Tuya",
         "rotulo": "Identificador do dispositivo",
         "tipo": "text",
-        "valor": "eb8a6e1450025231dfu0ad",
+        "valor": "", # Inserir
         "max": 100,
         "secreto": True,
     },
@@ -161,7 +161,7 @@ CAMPOS_CONFIGURACAO = {
         "grupo": "Fechadura Tuya",
         "rotulo": "Token local do Tuya",
         "tipo": "text",
-        "valor": "ib>GCrbFL3]_wS|T",
+        "valor": "", # Inserir
         "max": 100,
         "secreto": True,
     },
