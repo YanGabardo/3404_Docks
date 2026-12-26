@@ -275,6 +275,8 @@ A ponte tenta localizar automaticamente Chrome, Edge ou Chromium. Quando aparece
 6. No **Essential**, defina se a entrega exige o código de quatro dígitos e ajuste o prazo de alerta.
 7. Use o botão **Salvar configurações** no topo do painel.
 
+Na v10, configure a câmera IP e o módulo Tuya no painel do condomínio Smart. Nas versões anteriores e nos testes isolados, substitua manualmente os valores de exemplo na sua cópia local.
+
 <a id="mobile"></a>
 
 ### 5. Abra os três aplicativos simultaneamente
